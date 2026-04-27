@@ -487,6 +487,18 @@ Set-AzdEnvValue -Name 'aiFoundryName' -Value $aiFoundryName
 Set-AzdEnvValue -Name 'aiFoundryResourceGroup' -Value $ResourceGroup
 Set-AzdEnvValue -Name 'aiFoundryProjectName' -Value $aiFoundryProjectName
 
+# Publish networkIsolation flag so postprovision hooks (e.g. enforce_waf_container_security.ps1)
+# can detect WAF mode without re-parsing the bicepparam file.
+$niValue = 'false'
+try {
+    $niFromParams = $parentJson.parameters.networkIsolation.value
+    if ($null -ne $niFromParams) { $niValue = $niFromParams.ToString().ToLower() }
+} catch { }
+Set-AzdEnvValue -Name 'NETWORK_ISOLATION' -Value $niValue
+if ([string]::IsNullOrWhiteSpace($env:NETWORK_ISOLATION)) {
+    $env:NETWORK_ISOLATION = $niValue
+}
+
 
 Write-Host ""
 Write-Host "[OK] Preprovision complete!" -ForegroundColor Green

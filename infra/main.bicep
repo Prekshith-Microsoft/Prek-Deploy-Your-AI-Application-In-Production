@@ -61,6 +61,9 @@ param apiManagementSubnetName string = 'api-management-subnet'
 param acaEnvironmentSubnetName string = 'aca-environment-subnet'
 param devopsBuildAgentsSubnetName string = 'devops-build-agents-subnet'
 
+@description('Name of the NSG protecting the ACA environment subnet. Used to add WAF denial rules when networkIsolation=true. Must match the NSG name created by the AI Landing Zone (defaults to nsg-<acaEnvironmentSubnetName>).')
+param acaEnvironmentNsgName string = 'nsg-${acaEnvironmentSubnetName}'
+
 @description('VNet address prefixes.')
 param vnetAddressPrefixes array = [
   '192.168.0.0/21'
@@ -466,6 +469,33 @@ module fabricCapacity 'modules/fabric-capacity.bicep' = if (effectiveFabricCapac
 }
 
 // ========================================
+// WAF SECURITY: ACA SUBNET NSG RULES
+// ========================================
+// When network isolation (WAF mode) is enabled and NSGs are deployed,
+// enforce defence-in-depth rules on the Container Apps Environment
+// subnet NSG:
+//   3800 AllowAzureLoadBalancerInbound  (required ACA infra traffic)
+//   3900 AllowVNetInbound               (intra-VNet / App Gateway → backend)
+//   4000 DenyInternetInbound            (block direct internet access)
+//
+// NOTE: The Container Apps Environment 'internal' property (which controls
+// whether the CAE uses an internal load balancer) is IMMUTABLE after creation
+// and must be set by the AI Landing Zone at provisioning time via the
+// networkIsolation parameter.  The AI Landing Zone submodule should set
+// internal: networkIsolation on the Microsoft.App/managedEnvironments resource.
+//
+// Individual Container App ingress (external: false) is enforced separately
+// by the enforce_waf_container_security.ps1 postprovision hook.
+
+module acaSubnetNsgRules 'modules/acaSubnetNsg.bicep' = if (networkIsolation && deployNsgs) {
+  name: 'aca-subnet-nsg-waf-rules'
+  params: {
+    nsgName: acaEnvironmentNsgName
+    tags: deploymentTags
+  }
+}
+
+// ========================================
 // OUTPUTS - Pass through from AI Landing Zone
 // ========================================
 
@@ -487,6 +517,13 @@ output aiSearchAdditionalAccessObjectIds array = aiSearchAdditionalAccessObjectI
 output peSubnetResourceId string = '${effectiveVnetResourceId}/subnets/${peSubnetName}'
 output jumpboxSubnetResourceId string = '${effectiveVnetResourceId}/subnets/${jumpboxSubnetName}'
 output agentSubnetResourceId string = '${effectiveVnetResourceId}/subnets/${agentSubnetName}'
+output acaEnvironmentSubnetResourceId string = '${effectiveVnetResourceId}/subnets/${acaEnvironmentSubnetName}'
+
+// WAF / network isolation outputs
+@description('Indicates whether WAF network isolation mode is active.')
+output networkIsolationEnabled bool = networkIsolation
+@description('Resource ID of the ACA environment subnet NSG (populated when networkIsolation=true and deployNsgs=true).')
+output acaEnvironmentNsgResourceId string = (networkIsolation && deployNsgs) ? acaSubnetNsgRules!.outputs.nsgResourceId : ''
 
 // Fabric outputs
 output fabricCapacityModeOut string = effectiveFabricCapacityMode

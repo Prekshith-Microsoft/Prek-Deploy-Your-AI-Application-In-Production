@@ -24,6 +24,13 @@ hooks:
       continueOnError: false
   
   postprovision:
+    # Stage 0-WAF: Enforce internal-only ingress on backend Container Apps (WAF mode).
+    # Skipped automatically when NETWORK_ISOLATION != 'true'.
+    - run: ./scripts/automationScripts/enforce_waf_container_security.ps1
+      interactive: false
+      shell: pwsh
+      continueOnError: false
+
     # Clean up any stale environment files
     - run: ./scripts/automationScripts/00_cleanup_environment.ps1
       interactive: false

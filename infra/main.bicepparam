@@ -32,8 +32,20 @@ param aiSearchAdditionalAccessObjectIds = []
 
 param deploymentTags = {}
 param appConfigLabel = 'ai-lz'
-// Create the provisioning of the AI landing zone with network isolation (vnet,private end points, etc)
+// Create the provisioning of the AI landing zone with network isolation (vnet, private endpoints, etc).
+// When true (WAF mode):
+//   - Backend Container Apps are locked down to internal-only ingress.
+//   - The ACA environment subnet NSG receives a DenyInternetInbound rule (priority 4000).
+//   - The enforce_waf_container_security.ps1 postprovision hook validates and enforces
+//     internal ingress on all backend Container Apps.
+//   - The Container Apps Environment should be deployed with internal: true by the
+//     AI Landing Zone submodule (immutable after creation).
 param networkIsolation = true
+
+// NSG name for the ACA environment subnet — must match the NSG created by the AI Landing Zone.
+// Default follows the AI Landing Zone naming convention: nsg-<subnetName>.
+// Override only if the AI Landing Zone uses a different naming scheme.
+param acaEnvironmentNsgName = 'nsg-aca-environment-subnet'
 
 // Coordinate PostgreSQL networking with the overall isolation flag by default.
 param postgreSqlNetworkIsolation = false
@@ -184,6 +196,11 @@ param databaseContainersList = [
 
 param containerAppsList = [
   {
+    // Backend orchestrator API — must have external: false in WAF mode so it is
+    // reachable only from within the Container Apps Environment / VNet and is
+    // never directly accessible from the public internet.
+    // The containerAppRole tag is used by the enforce_waf_container_security.ps1
+    // postprovision hook to identify this as a backend service.
     name: null
     external: false
     service_name: 'orchestrator'
@@ -191,6 +208,7 @@ param containerAppsList = [
     min_replicas: 1
     max_replicas: 1
     canonical_name: 'ORCHESTRATOR_APP'
+    containerAppRole: 'backend'
     roles: [
       'AppConfigurationDataReader'
       'CognitiveServicesUser'
