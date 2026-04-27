@@ -185,7 +185,7 @@ param databaseContainersList = [
 param containerAppsList = [
   {
     name: null
-    external: true
+    external: false
     service_name: 'orchestrator'
     profile_name: 'main'
     min_replicas: 1
